@@ -104,8 +104,12 @@ P = dict(
     jc_open_d=24.7, jc_open_straight=0.5, jc_open_d_back=28.4, jc_open_chamfer=0.3,
     jc_seat=16.0,                         # face -> joystick PCB top (pillar ends)
     jc_holes=((115.5, 118.75), (115.5, 139.25), (142.0, 118.75), (142.0, 139.25)),  # pillar centres
-    jc_body_c=(128.75, 129.0),            # centre of the KY-023 PCB (= of the pillars)
+    jc_body_c=(128.75, 129.0),            # centre of the KY-023 PCB (= of the pillars) = the stick;
+                                          # the stick opening is centred here (the STL's opening
+                                          # sat 0.75 / 1.0 mm off it and blocked the stick)
     jc_pillar_d=6.0,                      # pillars; 0.25 mm clear of the 20 mm housing
+    jc_pillar_clear=0.2,                  # pillars trimmed on the inside to stay this far
+                                          # outside the opening's widest circle
     jc_pilot_d=2.6,                       # M3 pilot hole, for self-tapping into the print
     jc_boss_gap=1.0,                      # face plate -> case screw bosses at the right end
 
@@ -225,6 +229,7 @@ js_pcb_cx, js_pcb_cy = _p.x, _p.y
 js_pcb_top = height - jc_seat
 js_pcb_bot = js_pcb_top - js_pcb_t
 js_holes = [(jc2c(*h).x, jc2c(*h).y) for h in jc_holes]
+st_x, st_y = js_pcb_cx, js_pcb_cy        # stick axis: centre of the stick opening
 
 # Case length: joystick face plate + gap + the screw bosses in the right-hand corners.
 _boss_r = (boss_d if joint == "flat" else max(boss_d, back_boss_d)) / 2
@@ -259,7 +264,11 @@ def joystick_mount():
     """Face plate (thickens the front face to jc_face_t around the stick) and the
     four M3 pillars the KY-023 is screwed to. No walls: the inside stays open."""
     plate = rounded_box(jc_x0, jc_y0, height - jc_face_t, jc_x1, jc_y1, height, jc_corner_r)
-    pillars = [cyl(jc_pillar_d, x, y, jc_z0, height - jc_face_t + 0.01) for (x, y) in js_holes]
+    # inner side of each pillar trimmed to the opening's widest circle (+ clearance),
+    # so nothing reaches into the stick's way
+    clear = cyl(jc_open_d_back + 2 * jc_pillar_clear, st_x, st_y, jc_z0 - 1, height - jc_face_t)
+    pillars = [cyl(jc_pillar_d, x, y, jc_z0, height - jc_face_t + 0.01).cut(clear)
+               for (x, y) in js_holes]
     return fuse([plate] + pillars)
 
 # =============================================================================
@@ -333,10 +342,10 @@ def stick_opening():
     z_back = height - jc_face_t
     z_cone = height - jc_open_straight
     r, rb, c = jc_open_d / 2, jc_open_d_back / 2, jc_open_chamfer
-    parts = [cyl(jc_open_d, js_cx, js_cy, z_cone - 0.01, height + 1),
-             Part.makeCone(rb, r, z_cone - z_back, V(js_cx, js_cy, z_back))]
+    parts = [cyl(jc_open_d, st_x, st_y, z_cone - 0.01, height + 1),
+             Part.makeCone(rb, r, z_cone - z_back, V(st_x, st_y, z_back))]
     if c > 0:
-        parts.append(Part.makeCone(r, r + c + 1.0, c + 1.0, V(js_cx, js_cy, height - c)))
+        parts.append(Part.makeCone(r, r + c + 1.0, c + 1.0, V(st_x, st_y, height - c)))
     return fuse(parts)
 
 
@@ -478,8 +487,8 @@ def joystick_model():
     bw, bl = js_body
     body = box(js_pcb_cx - bw / 2, js_pcb_cy - bl / 2, js_pcb_top,
                js_pcb_cx + bw / 2, js_pcb_cy + bl / 2, js_pcb_top + js_body_h)
-    shaft = cyl(5.0, js_cx, js_cy, js_pcb_top + js_body_h, height + 4.0)
-    cap = cyl(26.0, js_cx, js_cy, height + 4.0, height + 13.0)
+    shaft = cyl(5.0, st_x, st_y, js_pcb_top + js_body_h, height + 4.0)
+    cap = cyl(26.0, st_x, st_y, height + 4.0, height + 13.0)
     # right-angle header + Dupont plugs, lying in the PCB plane (5 pins, 12.7 mm)
     hx = js_pcb_cx - js_pcb_l / 2
     header = box(hx - js_header_clear, js_pcb_cy - 6.4, js_pcb_bot - 1.0,
@@ -582,11 +591,17 @@ def main():
     for f in front.Faces:
         b = f.BoundBox
         if (b.ZMin >= height - jc_face_t - 0.01 and b.XMax - b.XMin < jc_open_d_back + 1
-                and abs((b.XMin + b.XMax) / 2 - js_cx) < 0.5 and abs((b.YMin + b.YMax) / 2 - js_cy) < 0.5):
+                and abs((b.XMin + b.XMax) / 2 - st_x) < 0.5 and abs((b.YMin + b.YMax) / 2 - st_y) < 0.5):
             k = type(f.Surface).__name__
             kinds[k] = kinds.get(k, 0) + 1
     round_ok = bool(kinds) and set(kinds) <= {"Cylinder", "Cone", "Plane"} and "Plane" not in kinds
     print(f"  stick opening faces: {kinds}  {'OK' if round_ok else 'NOT ROUND'}")
+    # nothing may reach into the stick's circle behind the face plate
+    v = overlap(front, cyl(jc_open_d_back, st_x, st_y, jc_z0 - 1, height - jc_face_t))
+    print(f"  {'front shell in the stick circle':32s} overlap {v:8.2f} mm3  {'OK' if v < 0.01 else 'COLLISION'}")
+    d = min(math.hypot(x - st_x, y - st_y) for (x, y) in js_holes)
+    w = d - jc_pilot_d / 2 - (jc_open_d_back / 2 + jc_pillar_clear)
+    print(f"  {'thinnest pillar wall (trimmed)':32s} wall    {w:8.2f} mm   {'OK' if w >= 0.8 else 'THIN'}")
 
     # --- exports ---
     for name, shape in (("remote_case_front", front), ("remote_case_back", back),
