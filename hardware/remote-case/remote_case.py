@@ -11,7 +11,7 @@ Layout (seen from the front, held horizontally):
 
 Parts (all exported to out/):
   remote_case_front.stl  front shell: screen window, button holes, holds the
-                         T-Display-S3; the joystick case (out/Joystick_Case_v1.stl)
+                         T-Display-S3; the joystick sits on four M3 pillars
                          is built into it on the right (print face down)
   remote_case_back.stl   back cover, presses the board against the front
                          (print outside face down)
@@ -40,8 +40,6 @@ for a in sys.argv:
         HERE = os.path.dirname(os.path.abspath(a))
 OUT = os.environ.get("OUT_DIR", os.path.join(HERE, "out"))
 REF_STEP = os.path.join(HERE, "ref", "t-display-s3-full.stp")
-# Ready-made KY-023 joystick case, built into the front shell (input, not generated)
-JC_STL = os.environ.get("JC_STL", os.path.join(HERE, "out", "Joystick_Case_v1.stl"))
 
 # =============================================================================
 # Parameters (mm)
@@ -59,7 +57,7 @@ P = dict(
     width=46.0,        # Y
                        # Z (thickness) follows from the board stack + wiring room, see below
     js_x=97.0,         # X of the stick centre (from the left outer edge)
-                       # (case length follows from the joystick case + screw bosses)
+                       # (case length follows from the joystick face plate + screw bosses)
 
     # --- T-Display-S3 (from LilyGo's STEP model, board coordinates) ---
     td_pcb_l=60.78, td_pcb_w=25.5, td_pcb_t=1.2,
@@ -92,32 +90,31 @@ P = dict(
     cap_d=3.2, cap_hole_d=3.7, cap_proud=2.0, cap_gap=0.2,
     cap_flange=(6.0, 3.4, 0.0),           # foot size: along board x, along board y
 
-    # --- joystick case (JC_STL) ---
-    # A ready-made KY-023 housing, built into the front shell as it is: its face
-    # sits flush in the front face, its open back points into the case and its
-    # wire slot faces the T-Display. Measured from the STL, in the STL's own
-    # coordinates (face at z = 0, open back at z = 24):
+    # --- joystick mount ---
+    # Dimensions taken from the joystick case out/Joystick_Case_v1.stl, in the STL's
+    # own coordinates (face at z = 0, printed face down). Only its face plate is
+    # kept, as a 4 mm thickening of the front face; its walls are replaced by four
+    # round pillars at its standoff positions, holding the KY-023 at the same depth.
     jc_stick=(128.0, 128.0),              # centre of the stick opening
-    jc_bbox=(106.0, 109.0, 150.0, 147.0), # outside: x0, y0, x1, y1
-    jc_depth=24.0,                        # face -> open back
-    jc_face_t=4.0,                        # face plate (the pocket for the housing starts behind it)
-    # Stick opening, re-cut as true circles (the STL's own opening is faceted):
-    # Ø24.7 straight for 0.5 mm, then a cone out to Ø28.4 at the back of the face
-    # plate, for the stick's tilt. Measured from the STL.
+    jc_bbox=(106.0, 109.0, 150.0, 147.0), # face plate outline: x0, y0, x1, y1
+    jc_corner_r=5.0,                      # face plate corner radius
+    jc_face_t=4.0,                        # face plate thickness
+    # Stick opening, true circles: Ø24.7 straight for 0.5 mm, then a cone out to
+    # Ø28.4 at the back of the face plate, for the stick's tilt.
     jc_open_d=24.7, jc_open_straight=0.5, jc_open_d_back=28.4, jc_open_chamfer=0.3,
-    jc_plug_d=30.0,                       # STL opening filled up to this Ø before re-cutting
-    jc_seat=16.0,                         # face -> joystick PCB top (standoff tops)
-    jc_holes=((115.5, 118.75), (115.5, 139.25), (142.0, 118.75), (142.0, 139.25)),  # M3 standoffs
-    jc_body_c=(128.75, 129.0),            # centre of the housing pocket (= of the standoffs)
-    jc_slot_depth=10.0,                   # the wire slot in the -X wall runs from here to the back
-    jc_boss_gap=1.0,                      # joystick case -> case screw bosses at the right end
+    jc_seat=16.0,                         # face -> joystick PCB top (pillar ends)
+    jc_holes=((115.5, 118.75), (115.5, 139.25), (142.0, 118.75), (142.0, 139.25)),  # pillar centres
+    jc_body_c=(128.75, 129.0),            # centre of the KY-023 PCB (= of the pillars)
+    jc_pillar_d=6.0,                      # pillars; 0.25 mm clear of the 20 mm housing
+    jc_pilot_d=2.6,                       # M3 pilot hole, for self-tapping into the print
+    jc_boss_gap=1.0,                      # face plate -> case screw bosses at the right end
 
     # --- KY-023 joystick (for the fit checks) ---
     # measured: PCB 34.0 x 26.0, holes 26.67 x 20.32 centre-to-centre
     js_pcb_l=34.0, js_pcb_w=26.0, js_pcb_t=1.6,
     js_hole_d=3.2,
     js_body=(20.0, 20.0), js_body_h=12.0, # black housing footprint and height above the PCB
-    js_header_clear=18.0,                 # header + Dupont plugs past the PCB edge, out of the slot
+    js_header_clear=18.0,                 # header + Dupont plugs past the PCB edge, towards the T-Display
 
     # --- shell joint ---
     # "flat":  deep front shell, flat back plate with a short locating rim
@@ -212,27 +209,27 @@ def jc2c(x, y, z=0.0):
     """Joystick-case STL coordinates -> case coordinates.
 
     Turned 180 degrees about X (a rotation, not a mirror): the face (z = 0)
-    ends up flush with the front face and the wire slot (-X wall) stays
-    on the left, towards the T-Display.
+    ends up flush with the front face, and the side that had the wire slot
+    (-X) stays on the left, towards the T-Display.
     """
     return V(x - jc_stick[0] + js_cx, -(y - jc_stick[1]) + js_cy, height - z)
 
 
 _a, _b = jc2c(jc_bbox[0], jc_bbox[3]), jc2c(jc_bbox[2], jc_bbox[1])
-jc_x0, jc_y0, jc_x1, jc_y1 = _a.x, _a.y, _b.x, _b.y   # joystick case footprint in the case
-jc_z0 = height - jc_depth                              # its open back
+jc_x0, jc_y0, jc_x1, jc_y1 = _a.x, _a.y, _b.x, _b.y   # face plate outline in the case
+jc_z0 = height - jc_seat                               # pillar ends (= PCB top)
 
-# KY-023 position follows from the joystick case
+# KY-023 position follows from the pillars
 _p = jc2c(*jc_body_c)
 js_pcb_cx, js_pcb_cy = _p.x, _p.y
 js_pcb_top = height - jc_seat
 js_pcb_bot = js_pcb_top - js_pcb_t
 js_holes = [(jc2c(*h).x, jc2c(*h).y) for h in jc_holes]
 
-# Case length: joystick case + gap + the screw bosses in the right-hand corners.
+# Case length: joystick face plate + gap + the screw bosses in the right-hand corners.
 _boss_r = (boss_d if joint == "flat" else max(boss_d, back_boss_d)) / 2
 length = math.ceil((jc_x1 + jc_boss_gap + boss_inset + _boss_r) * 2) / 2
-assert jc_y0 >= wall and jc_y1 <= width - wall, "joystick case is wider than the inside of the case"
+assert jc_y0 >= wall and jc_y1 <= width - wall, "joystick face plate is wider than the inside of the case"
 # Back cover top / front shell bottom: below everything mounted in the front shell.
 if joint == "skirt":
     split_z = min(td_tz - td_back_parts - 1.0, js_pcb_bot - 1.0)
@@ -250,38 +247,20 @@ assert 7.0 <= screw_bite <= face_in - 1.0 - split_z, \
 bosses = [(boss_inset, boss_inset), (boss_inset, width - boss_inset),
           (length - boss_inset, boss_inset), (length - boss_inset, width - boss_inset)]
 
-# The joystick case hangs into the case: keep it clear of the T-Display's end rib
-# and of the back cover (rim, or the tray floor with "skirt").
+# Keep the joystick mount clear of the T-Display's end rib and of the back cover.
 _td_rib_x1 = td_tx + td_pcb_l + fit + 1.2
 assert jc_x0 >= _td_rib_x1 + 1.0, \
-    f"joystick case (x={jc_x0:.1f}) runs into the T-Display rib (x={_td_rib_x1:.1f}): increase js_x"
+    f"joystick face plate (x={jc_x0:.1f}) runs into the T-Display rib (x={_td_rib_x1:.1f}): increase js_x"
 assert jc_z0 >= floor + (rim_h if joint == "flat" else 0.0) + 0.5, \
-    "joystick case reaches the back cover: the case is too thin for it"
+    "joystick pillars reach the back cover: the case is too thin for them"
 
 
-def joystick_case():
-    """The joystick case STL as a solid, in place (cached: the conversion is slow)."""
-    global _jc_solid
-    if _jc_solid is None:
-        import Mesh
-        if not os.path.exists(JC_STL):
-            sys.exit(f"joystick case not found: {JC_STL}")
-        m = Mesh.Mesh(JC_STL)
-        m.transform(FreeCAD.Matrix(1, 0, 0, js_cx - jc_stick[0],
-                                   0, -1, 0, js_cy + jc_stick[1],
-                                   0, 0, -1, height,
-                                   0, 0, 0, 1))
-        sh = Part.Shape()
-        sh.makeShapeFromMesh(m.Topology, 0.05, True)       # True: sew the triangles together
-        shell = sh.Shells[0] if sh.Shells else Part.Shell(sh.Faces)
-        s = Part.Solid(shell).removeSplitter()   # merges the flat triangles back into faces
-        if s.Volume < 0:
-            s.reverse()
-        _jc_solid = s
-    return _jc_solid
-
-
-_jc_solid = None
+def joystick_mount():
+    """Face plate (thickens the front face to jc_face_t around the stick) and the
+    four M3 pillars the KY-023 is screwed to. No walls: the inside stays open."""
+    plate = rounded_box(jc_x0, jc_y0, height - jc_face_t, jc_x1, jc_y1, height, jc_corner_r)
+    pillars = [cyl(jc_pillar_d, x, y, jc_z0, height - jc_face_t + 0.01) for (x, y) in js_holes]
+    return fuse([plate] + pillars)
 
 # =============================================================================
 # Front shell
@@ -314,10 +293,8 @@ def front_shell():
     adds.append(box(td_tx + td_pcb_l + fit, td_ty - 8, rib_z0,
                     td_tx + td_pcb_l + fit + 1.2, td_ty + 8, face_in + 0.01))
     shell = fuse([shell] + adds)
-    # the joystick case: its face plate (4 mm) overlaps the front face (2 mm).
-    # Its faceted stick opening is filled here and cut again below as true circles.
-    jc = joystick_case()
-    shell = shell.fuse(jc).fuse(cyl(jc_plug_d, js_cx, js_cy, height - jc_face_t, height))
+    # joystick mount: 4 mm face plate (overlaps the 2 mm front face) + four pillars
+    shell = shell.fuse(joystick_mount())
 
     cuts = []
     # screen window with chamfer
@@ -342,9 +319,11 @@ def front_shell():
     cuts.append(Part.makeCylinder(0.9, wall + 2, V(r.x, width - wall - 1, r.z), V(0, 1, 0)))
     # stick opening: true cylinder + cone through the face plate, small chamfer at the face
     cuts.append(stick_opening())
-    # screw pilots
+    # screw pilots, and M3 pilots in the joystick pillars (12 mm deep, not into the face plate)
     for (x, y) in bosses:
         cuts.append(cyl(screw_pilot_d, x, y, split_z - 1, face_in - 1.0))
+    for (x, y) in js_holes:
+        cuts.append(cyl(jc_pilot_d, x, y, jc_z0 - 1, height - jc_face_t))
     return fuse_cut(shell, cuts)
 
 
@@ -490,8 +469,8 @@ def tdisplay_model():
 
 
 def joystick_model():
-    """KY-023 in the joystick case: PCB on the standoffs, housing in its pocket,
-    header + Dupont plugs pointing out of the wire slot towards the T-Display."""
+    """KY-023 on the pillars: housing between them, stick through the opening,
+    header + Dupont plugs pointing towards the T-Display."""
     pcb = box(js_pcb_cx - js_pcb_l / 2, js_pcb_cy - js_pcb_w / 2, js_pcb_bot,
               js_pcb_cx + js_pcb_l / 2, js_pcb_cy + js_pcb_w / 2, js_pcb_top)
     for (x, y) in js_holes:
@@ -570,7 +549,7 @@ def main():
     td = tdisplay_model()
     js_pcb, js_body, js_stick, js_hdr = joystick_model()
     td_pins, td_plugs = tdisplay_pins_model()
-    jc = joystick_case()
+    jc = joystick_mount()
     checks = [("front shell vs back cover", front, back)]
     if td is not None:
         checks += [("T-Display vs front shell", td, front),
@@ -592,11 +571,11 @@ def main():
         flag = "OK" if v < 0.5 else "COLLISION"
         print(f"  {name:32s} overlap {v:8.2f} mm3  {flag}")
     for name, a, b in (("T-Display plugs to back cover", td_plugs, back),
-                       ("joystick case to back cover", jc, back)):
+                       ("joystick pillars to back cover", jc, back)):
         gap = a.distToShape(b)[0]
         print(f"  {name:32s} gap     {gap:8.2f} mm   {'OK' if gap >= 0.5 else 'TIGHT'}")
     gaps = [jc.distToShape(cyl(screw_pilot_d, x, y, split_z, face_in))[0] for (x, y) in bosses]
-    print(f"  {'joystick case to screw pilots':32s} gap     {min(gaps):8.2f} mm   "
+    print(f"  {'joystick mount to screw pilots':32s} gap     {min(gaps):8.2f} mm   "
           f"{'OK' if min(gaps) >= 1.0 else 'TIGHT'}")
     # the stick opening's wall must be real cylinders/cones, not mesh facets
     kinds = {}
@@ -608,9 +587,6 @@ def main():
             kinds[k] = kinds.get(k, 0) + 1
     round_ok = bool(kinds) and set(kinds) <= {"Cylinder", "Cone", "Plane"} and "Plane" not in kinds
     print(f"  stick opening faces: {kinds}  {'OK' if round_ok else 'NOT ROUND'}")
-    jc_ok = jc.isValid() and len(jc.Solids) == 1
-    print(f"  joystick case solid: valid={jc.isValid()} solids={len(jc.Solids)} "
-          f"faces={len(jc.Faces)} volume={jc.Volume / 1000:.2f} cm3  {'OK' if jc_ok else 'BAD'}")
 
     # --- exports ---
     for name, shape in (("remote_case_front", front), ("remote_case_back", back),
